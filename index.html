@@ -27,7 +27,7 @@ label{display:block;font-size:13px;color:var(--mu);margin:10px 0 4px}
 .big{font-size:30px;font-weight:700}.in{color:var(--ok)}.out{color:var(--er)}
 .tx{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--ln);cursor:pointer}.tx:last-child{border:0}
 .days{display:flex;align-items:flex-end;gap:2px;height:64px}.days i{flex:1;background:var(--ac);border-radius:2px 2px 0 0;min-height:2px}
-#toast{position:fixed;left:16px;right:16px;bottom:calc(140px + env(safe-area-inset-bottom,0px));background:var(--ac);color:#15101f;padding:12px;border-radius:12px;display:none;z-index:12;font-weight:600}
+#toast{position:fixed;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top,0px));background:var(--ac);color:#15101f;padding:12px;border-radius:12px;display:none;z-index:12;font-weight:600}
 </style></head><body><main id="app"></main><div id="toast"></div><div id="sheet"></div><div id="dlg"></div>
 <nav id="nav"></nav><button class="p fab" id="fab" aria-label="Add entry" onclick="txForm()">+</button>
 <script>
@@ -153,7 +153,7 @@ function vRec(){return`<h1>Recurring</h1><div class="mu" style="margin:4px 0 10p
 function vSet(){return`<h1>Settings</h1><div class="card"><label>Currency symbol</label><input value="${esc(S.set.cur)}" maxlength="4" onchange="S.set.cur=this.value.trim()||'$';save()"></div>
  <div class="card"><b>Categories</b><div style="margin:8px 0">${S.cats.map((c,i)=>`<div class="row" style="padding:4px 0"><span class="dot" style="background:${c.c}"></span><span class="sp">${esc(c.n)}</span><button class="s" onclick="catRen(${i})">Rename</button><button class="s d" onclick="catDel(${i})">Remove</button></div>`).join('')}</div>
  <div class="row"><input id="nc" placeholder="New category"><button onclick="catAdd()">Add</button></div></div>
- <div class="card"><b>Your data</b><div class="mu" style="margin:6px 0 10px">Stored in this browser only. Clearing cookies and site data deletes it, so download a backup file now and then. Last backup: <b>${bkTxt()}</b></div><div class="row" style="flex-wrap:wrap"><button class="p" onclick="dlBackup()">Download backup file</button><button onclick="S.set.bk=iso(new Date());save();showText('Backup',JSON.stringify(S))">Copy as text</button><button onclick="showText('CSV for spreadsheets',csv())">Export CSV</button><button onclick="impForm()">Restore</button><button class="d" onclick="rst()">Reset all</button></div></div><div class="mu">Zeyrio Spend v1.18</div>`}
+ <div class="card"><b>Your data</b><div class="mu" style="margin:6px 0 10px">Stored in this browser only. Clearing cookies and site data deletes it, so download a backup file now and then. Last backup: <b>${bkTxt()}</b></div><div class="row" style="flex-wrap:wrap"><button class="p" onclick="dlBackup()">Download backup file</button><button onclick="S.set.bk=iso(new Date());save();showText('Backup',JSON.stringify(S))">Copy as text</button><button onclick="showText('CSV for spreadsheets',csv())">Export CSV</button><button onclick="impForm()">Restore</button><button class="d" onclick="rst()">Reset all</button></div></div><div class="mu">Zeyrio Spend v1.19</div>`}
 let lt='l',lk='l';
 const r2=n=>Math.round(n*100)/100,paid=l=>r2(l.pay.reduce((a,p)=>a+p.amt,0)),bal=l=>r2(l.amt-paid(l)),isB=l=>l.k==='b';
 const owed=k=>r2(S.loans.filter(l=>(k==='b')===isB(l)&&bal(l)>0).reduce((a,l)=>a+bal(l),0));
