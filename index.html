@@ -37,14 +37,14 @@ const P=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9);
 const PAL=['#a58bff','#4ade80','#fbbf24','#f87171','#38bdf8','#f472b6','#fb923c','#2dd4bf'];
-const DEF={v:1,tx:[],rec:[],loans:[],sav:[],stg:{},bud:{},set:{cur:'$'},cats:['Food','Transport','Bills','Rent','Shopping','Health','Fun','Other'].map((n,i)=>({n,c:PAL[i]}))};
+const DEF={v:1,tx:[],rec:[],loans:[],sav:[],stg:{},bal:null,xf:[],bud:{},set:{cur:'$'},cats:['Food','Transport','Bills','Rent','Shopping','Health','Fun','Other'].map((n,i)=>({n,c:PAL[i]}))};
 let S;
 function migBud(o){const b=structuredClone(o.bud||{}),leg={};let has=false;for(const k of Object.keys(b))if(typeof b[k]==='number'){leg[k]=b[k];delete b[k];has=true}
  if(has){const m=iso(new Date()).slice(0,7);b[m]=Object.assign(leg,b[m]||{})}o.bud=b;return o}
 const norm=o=>migBud(structuredClone(Object.assign({},DEF,o)));
 try{S=norm(JSON.parse(localStorage.getItem('zspend')||'{}'))}catch(e){S=norm({})}
 const save=()=>{try{localStorage.setItem('zspend',JSON.stringify(S))}catch(e){toast('Could not save: storage is full or blocked')}};
-let tab='home',hm=iso(new Date()).slice(0,7),q='',ft='all',fc='',ty='e';
+let tab='home',hm=iso(new Date()).slice(0,7),q='',ft='all',fc='',fp='',py='',ty='e';
 const fm=n=>(n<0?'-':'')+S.set.cur+Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:0,maximumFractionDigits:2});
 const col=c=>c==='Income'?'var(--ok)':(S.cats.find(x=>x.n===c)||{c:'#8e8e9a'}).c;
 const bm=()=>S.bud[hm]||{};
@@ -64,16 +64,40 @@ const closeS=()=>$('#sheet').innerHTML='';
 function recDate(r,k){const s=P(r.start);if(r.freq==='weekly')return iso(new Date(s.getFullYear(),s.getMonth(),s.getDate()+7*k));const y=s.getFullYear(),m=s.getMonth()+k;return iso(new Date(y,m,Math.min(s.getDate(),new Date(y,m+1,0).getDate())))}
 function genRec(){let ch=false;const n=iso(new Date());for(const r of S.rec){let g=0;while(g++<400){const d=recDate(r,r.n);if(d>n)break;S.tx.push({id:uid(),type:r.type,amt:r.amt,cat:r.cat,date:d,note:r.note,rid:r.id});r.n++;ch=true}}if(ch)save()}
 function setTy(t){ty=t;$('#ty_e').className=t==='e'?'on':'';$('#ty_i').className=t==='i'?'on':'';$('#x_cw').style.display=t==='i'?'none':'block'}
+function payBox(lbl){return`<label>${lbl||'Cash or online'}</label><div class="tabs" style="margin-top:0"><button id="py_c" class="${py==='c'?'on':''}" onclick="setPy('c')">Cash</button><button id="py_o" class="${py==='o'?'on':''}" onclick="setPy('o')">Online</button></div>`}
+function bals(){const b=S.bal;if(!b)return null;const T=b.ts||0,r={c:b.c,o:b.o},add=(m,v)=>{r[m]=r2(r[m]+v)};let un=0;
+ const cnt=(ts,m,fn)=>{if((ts||0)<=T)return;if(m==='c'||m==='o')fn();else un++};
+ S.tx.forEach(x=>cnt(x.ts,x.pay,()=>add(x.pay,x.type==='i'?x.amt:-x.amt)));
+ S.loans.forEach(l=>{const bw=isB(l);cnt(l.ts,l.m,()=>add(l.m,bw?l.amt:-l.amt));l.pay.forEach(p=>cnt(p.ts,p.m,()=>add(p.m,bw?-p.amt:p.amt)))});
+ S.sav.forEach(g=>g.dep.forEach(d=>cnt(d.ts,d.m,()=>add(d.m,-d.amt))));
+ S.xf.forEach(x=>{if((x.ts||0)>T){add(x.from,-x.amt);add(x.to,x.amt)}});
+ return{c:r.c,o:r.o,un,t:r2(r.c+r.o)}}
+function balForm(){const b=bals();sheet(`<h2 style="margin-top:0">Cash and online balances</h2><div class="mu">Enter what you have right now. From this moment, entries you add with a Cash or Online tag change these amounts. Older entries are not counted, so you don't need to tag them.</div>
+ <label>Cash in hand</label><input id="b_c" type="number" inputmode="decimal" step="0.01" value="${b?b.c:''}" placeholder="0.00"><label>Online (bank, UPI)</label><input id="b_o" type="number" inputmode="decimal" step="0.01" value="${b?b.o:''}" placeholder="0.00">
+ <div class="row" style="margin-top:14px"><button onclick="closeS()">Cancel</button><div class="sp"></div><button class="p" onclick="saveBal()">Save</button></div>`);setTimeout(()=>{const e=$('#b_c');e&&e.focus()},50)}
+function saveBal(){const c=r2(parseFloat($('#b_c').value)||0),o=r2(parseFloat($('#b_o').value)||0);S.bal={ts:Date.now(),date:iso(new Date()),c,o};save();closeS();render();toast('Balances saved')}
+let xd='oc';
+function setXd(v){xd=v;$('#xd_oc').className=v==='oc'?'on':'';$('#xd_co').className=v==='co'?'on':''}
+function xfForm(){sheet(`<h2 style="margin-top:0">Move money</h2><div class="mu">For an ATM withdrawal or topping up UPI from cash. It isn't spending.</div>
+ <div class="tabs" style="margin-top:10px"><button id="xd_oc" class="${xd==='oc'?'on':''}" onclick="setXd('oc')">Online → Cash</button><button id="xd_co" class="${xd==='co'?'on':''}" onclick="setXd('co')">Cash → Online</button></div>
+ <label>Amount</label><input id="m_a" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00"><label>Date</label><input id="m_d" type="date" value="${iso(new Date())}">
+ ${S.xf.length?`<label>Recent moves</label><div>${S.xf.slice().sort((a,b)=>b.date.localeCompare(a.date)||(b.ts||0)-(a.ts||0)).slice(0,6).map(x=>`<div class="row" style="padding:5px 0"><span class="sp">${sd(x.date)} · <b>${fm(x.amt)}</b> ${x.from==='o'?'Online → Cash':'Cash → Online'}</span><button class="s d" onclick="delXf('${x.id}')">Remove</button></div>`).join('')}</div>`:''}
+ <div class="row" style="margin-top:14px"><button onclick="closeS()">Close</button><div class="sp"></div><button class="p" onclick="saveXf()">Save</button></div>`)}
+function saveXf(){const a=r2(parseFloat($('#m_a').value)),d=$('#m_d').value;if(!(a>0))return toast('Enter an amount above 0');if(!d)return toast('Pick a date');
+ S.xf.push({id:uid(),from:xd[0],to:xd[1],amt:a,date:d,ts:Date.now()});save();closeS();render();toast('Moved')}
+function delXf(id){snap();S.xf=S.xf.filter(x=>x.id!==id);save();xfForm();render();toast('Move removed',1)}
+function setPy(m){py=py===m?'':m;$('#py_c').className=py==='c'?'on':'';$('#py_o').className=py==='o'?'on':''}
+const PAYN={c:'Cash',o:'Online'};
 function catSel(v,id){return`<select id="${id}">${S.cats.map(c=>`<option ${c.n===v?'selected':''}>${esc(c.n)}</option>`).join('')}</select>`}
 function dfl(){const n=iso(new Date());if(hm===n.slice(0,7))return n;return hm+'-'+String(new Date(+hm.slice(0,4),+hm.slice(5),0).getDate()).padStart(2,'0')}
-function txForm(id){const t=S.tx.find(x=>x.id===id)||{type:'e',amt:'',cat:S.cats[0]?S.cats[0].n:'Other',date:dfl(),note:''};ty=t.type;
+function txForm(id){const t=S.tx.find(x=>x.id===id)||{type:'e',amt:'',cat:S.cats[0]?S.cats[0].n:'Other',date:dfl(),note:'',pay:''};ty=t.type;py=id?(t.pay||''):(S.set.pay||'o');
  sheet(`<h2 style="margin-top:0">${id?'Edit entry':'New entry'}</h2><div class="tabs"><button id="ty_e" class="${ty==='e'?'on':''}" onclick="setTy('e')">Expense</button><button id="ty_i" class="${ty==='i'?'on':''}" onclick="setTy('i')">Income</button></div>
  <label>Amount</label><input id="x_a" type="number" inputmode="decimal" step="0.01" min="0" value="${t.amt}" placeholder="0.00">
  <div id="x_cw" style="display:${ty==='i'?'none':'block'}"><label>Category</label>${catSel(t.cat,'x_c')}</div>
- <label>Date</label><input id="x_d" type="date" value="${t.date}"><label>Note</label><input id="x_n" value="${esc(t.note)}" placeholder="Optional">
- <div class="row" style="margin-top:14px"><button onclick="closeS()">Cancel</button>${id?`<button class="d" onclick="delTx('${id}')">Delete</button>`:''}<div class="sp"></div><button class="p" onclick="saveTx('${id||''}')">Save</button></div>`);setTimeout(()=>!id&&$('#x_a').focus(),50)}
+ <label>Date</label><input id="x_d" type="date" value="${t.date}"><label>Cash or online</label><div class="tabs" style="margin-top:0"><button id="py_c" class="${py==='c'?'on':''}" onclick="setPy('c')">Cash</button><button id="py_o" class="${py==='o'?'on':''}" onclick="setPy('o')">Online</button></div><label>Note</label><input id="x_n" value="${esc(t.note)}" placeholder="Optional">
+ <div class="row" style="margin-top:14px"><button onclick="closeS()">Cancel</button>${id?`<button class="d" onclick="delTx('${id}')">Delete</button>`:''}<div class="sp"></div><button class="p" onclick="saveTx('${id||''}')">Save</button></div>`);setTimeout(()=>{const e=$('#x_a');!id&&e&&e.focus()},50)}
 function saveTx(id){const a=Math.round(parseFloat($('#x_a').value)*100)/100,d=$('#x_d').value;if(!(a>0))return toast('Enter an amount above 0');if(!d)return toast('Pick a date');
- const t={id:id||uid(),type:ty,amt:a,cat:ty==='i'?'Income':$('#x_c').value,date:d,note:$('#x_n').value.trim()};
+ const t={id:id||uid(),type:ty,amt:a,cat:ty==='i'?'Income':$('#x_c').value,date:d,note:$('#x_n').value.trim(),pay:py};if(!id)t.ts=Date.now();if(py)S.set.pay=py;
  if(id)S.tx=S.tx.map(x=>x.id===id?{...x,...t}:x);else S.tx.push(t);save();closeS();if(d.slice(0,7)!==hm)hm=d.slice(0,7);render();toast('Saved')}
 function delTx(id){ask('Delete this entry?',()=>{snap();S.tx=S.tx.filter(x=>x.id!==id);save();closeS();render();toast('Entry deleted',1)})}
 function budForm(c){const key=c==='_t'?'_t':c;sheet(`<h2 style="margin-top:0">${c==='_t'?'Budget':esc(c)+' budget'} · ${mname(hm)}</h2><label>Amount for ${mname(hm)} only (empty to remove)</label><input id="b_a" type="number" inputmode="decimal" min="0" value="${bm()[key]||''}">
@@ -90,7 +114,7 @@ function saveRec(id){const a=Math.round(parseFloat($('#x_a').value)*100)/100,d=$
  if(id)S.rec=S.rec.map(r=>r.id===id?{...r,...v}:r);else S.rec.push({id:uid(),...v,freq:$('#x_f').value,start:d,n:0});genRec();save();closeS();render();toast('Recurring saved')}
 function delRec(id){ask('Delete this recurring entry? Entries already added stay.',()=>{S.rec=S.rec.filter(r=>r.id!==id);save();closeS();render()})}
 function vHome(){const L=mt(hm),sp=sum(L,'e'),inc=sum(L,'i'),B=bm()._t||0,cur=hm===iso(new Date()).slice(0,7),dim=new Date(+hm.slice(0,4),+hm.slice(5),0).getDate(),dl=dim-new Date().getDate()+1;
- const co=B?carry(hm):0,lo=cur?owed('l'):0,bo=cur?owed('b'):0,sv=monthSaved(hm),T=tgtSum(hm),tot=r2(B+co+inc-lo+bo-sv),rem=tot-sp,used=r2(sp+lo-bo+sv),bb=B+inc,pc=B?Math.max(0,Math.min(100,used/bb*100)):0,left=r2(bb-used);
+ const co=B?carry(hm):0,lo=cur?owed('l'):0,bo=cur?owed('b'):0,sv=monthSaved(hm),T=tgtSum(hm),bl=cur?bals():null,tot=r2(B+co+inc-lo+bo-sv),rem=tot-sp,used=r2(sp+lo-bo+sv),bb=B+inc,pc=B?Math.max(0,Math.min(100,used/bb*100)):0,left=r2(bb-used);
  const bd=bkDays(),nag=(S.tx.length||S.loans.length||S.sav.length)&&(bd===null||bd>=7);
  return`<div class="row"><h1 class="sp">${mname(hm)}</h1><button class="s" onclick="hm=shift(-1);render()" aria-label="Previous month">‹</button><button class="s" onclick="hm=iso(new Date()).slice(0,7);render()">Now</button><button class="s" onclick="hm=shift(1);render()" aria-label="Next month">›</button></div>
  ${nag?`<div class="card" style="margin-top:12px"><b>Back up your data</b><div class="mu" style="margin:4px 0 10px">Last backup: ${bkTxt()}. Your data lives in this browser only.</div><div class="row"><button class="s p" onclick="dlBackup()">Download backup</button></div></div>`:''}
@@ -98,20 +122,26 @@ function vHome(){const L=mt(hm),sp=sum(L,'e'),inc=sum(L,'i'),B=bm()._t||0,cur=hm
  <div class="card">${B?`<div class="row"><b class="sp">Budget ${fm(B)}</b><button class="s" onclick="budForm('_t')">Edit</button></div><div class="bar"><i style="width:${pc}%;background:${used>bb?'var(--er)':used>bb*.8?'var(--wa)':'var(--ac)'}"></i></div>
  <div class="mu">${left>=0?fm(left)+' left':fm(-left)+' over budget'}</div><div class="mu" style="margin-top:2px">Spent ${fm(sp)}${lo?' · Lent '+fm(lo):''}${bo?' · Borrowed +'+fm(bo):''}${sv?' · Saved '+fm(sv):''}${inc?' · Income +'+fm(inc):''}</div>`:`<div class="row"><span class="mu sp">Set a budget for ${mname(hm)} to see what's left to spend.</span><button class="s p" onclick="budForm('_t')">Set budget</button></div>`}</div>
  ${B?`<div class="card"><div class="row mu"><span>This month's budget</span><span class="sp"></span><b style="color:var(--tx)">${fm(B)}</b></div><div class="row mu" style="margin-top:6px"><span>Carried over</span><span class="sp"></span><b class="${co<0?'out':co>0?'in':''}" style="${co?'':'color:var(--tx)'}">${co>0?'+':''}${fm(co)}</b></div>${inc?`<div class="row mu" style="margin-top:6px"><span>Income this month</span><span class="sp"></span><b class="in">+${fm(inc)}</b></div>`:''}${lo?`<div class="row mu" style="margin-top:6px"><span>Lent out, not repaid</span><span class="sp"></span><b class="out">-${fm(lo)}</b></div>`:''}${bo?`<div class="row mu" style="margin-top:6px"><span>Borrowed, not repaid</span><span class="sp"></span><b class="in">+${fm(bo)}</b></div>`:''}${sv||T?`<div class="row mu" style="margin-top:6px"><span>Saved this month${T?' (target '+fm(T)+')':''}</span><span class="sp"></span><b style="color:var(--ac)">${sv>0?'-':sv<0?'+':''}${fm(Math.abs(sv))}</b></div>`:''}<div class="row" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--ln)"><b class="sp">Total budget</b><b>${fm(tot)}</b></div><div class="mu" style="margin-top:12px">Left from total budget</div><div class="big ${rem<0?'out':'in'}">${fm(rem)}</div></div>`:''}
+ ${cur?(bl?`<div class="card"><div class="row"><b class="sp">Money in hand</b><button class="s" onclick="xfForm()">Move money</button><button class="s" onclick="balForm()">Set</button></div>
+ <div class="row" style="margin-top:10px;gap:12px"><div class="sp"><div class="mu">Cash</div><div style="font-size:24px;font-weight:700" class="${bl.c<0?'out':''}">${fm(bl.c)}</div></div><div class="sp"><div class="mu">Online</div><div style="font-size:24px;font-weight:700" class="${bl.o<0?'out':''}">${fm(bl.o)}</div></div></div>
+ <div class="mu" style="margin-top:8px">Total ${fm(bl.t)}${bl.un?' · '+bl.un+(bl.un>1?' new entries have':' new entry has')+' no Cash or Online tag and '+(bl.un>1?"aren't":"isn't")+' counted':''}</div></div>`:`<div class="card"><b>Track cash and online</b><div class="mu" style="margin:4px 0 10px">Enter what you have right now. The app then keeps both amounts up to date from your tagged entries.</div><button class="s p" onclick="balForm()">Set balances</button></div>`):''}
  <h2>Recent</h2>${txList(L.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6),'Nothing logged this month. Tap + to add your first entry.')}`}
-function txList(L,empty){return L.length?`<div class="card">${L.map(x=>`<div class="tx" onclick="txForm('${x.id}')"><span class="dot" style="background:${col(x.cat)}"></span><div class="sp"><b>${esc(x.note||x.cat)}</b><div class="mu">${esc(x.cat)} · ${P(x.date).toLocaleDateString(undefined,{month:'short',day:'numeric'})}${x.rid?' · recurring':''}</div></div><b class="${x.type==='i'?'in':''}">${x.type==='i'?'+':'-'}${fm(x.amt)}</b></div>`).join('')}</div>`:`<div class="card mu" style="text-align:center;padding:26px">${empty}</div>`}
+function txList(L,empty){return L.length?`<div class="card">${L.map(x=>`<div class="tx" onclick="txForm('${x.id}')"><span class="dot" style="background:${col(x.cat)}"></span><div class="sp"><b>${esc(x.note||x.cat)}</b><div class="mu">${esc(x.cat)} · ${P(x.date).toLocaleDateString(undefined,{month:'short',day:'numeric'})}${x.pay?' · '+PAYN[x.pay]:''}${x.rid?' · recurring':''}</div></div><b class="${x.type==='i'?'in':''}">${x.type==='i'?'+':'-'}${fm(x.amt)}</b></div>`).join('')}</div>`:`<div class="card mu" style="text-align:center;padding:26px">${empty}</div>`}
 function vHist(){let L=mt(hm).slice().sort((a,b)=>b.date.localeCompare(a.date));const s=q.toLowerCase();
- L=L.filter(x=>(ft==='all'||x.type===ft)&&(!fc||x.cat===fc)&&(!s||(x.note+' '+x.cat).toLowerCase().includes(s)));
+ L=L.filter(x=>(ft==='all'||x.type===ft)&&(!fc||x.cat===fc)&&(!fp||(fp==='n'?!x.pay:x.pay===fp))&&(!s||(x.note+' '+x.cat).toLowerCase().includes(s)));
  return`<div class="row"><h1 class="sp">History</h1><button class="s" onclick="hm=shift(-1);render()" aria-label="Previous month">‹</button><button class="s" onclick="hm=shift(1);render()" aria-label="Next month">›</button></div><div class="mu">${mname(hm)}</div>
  <input placeholder="Search notes or categories" value="${esc(q)}" oninput="q=this.value;clearTimeout(window._t);window._t=setTimeout(render,250)" style="margin-top:10px">
  <div class="tabs">${[['all','All'],['e','Expenses'],['i','Income']].map(([k,l])=>`<button class="${ft===k?'on':''}" onclick="ft='${k}';render()">${l}</button>`).join('')}</div>
  <select onchange="fc=this.value;render()"><option value="">All categories</option>${S.cats.map(c=>`<option ${fc===c.n?'selected':''}>${esc(c.n)}</option>`).join('')}</select>
+ <select onchange="fp=this.value;render()" style="margin-top:8px"><option value="">Cash and online</option><option value="c" ${fp==='c'?'selected':''}>Cash only</option><option value="o" ${fp==='o'?'selected':''}>Online only</option><option value="n" ${fp==='n'?'selected':''}>Not tagged</option></select>
  <div class="mu" style="margin:8px 0">${L.length} entries · ${fm(sum(L,'i')-sum(L,'e'))} net</div>${txList(L,'No entries match.')}`}
 function vIns(){const L=mt(hm),E=L.filter(x=>x.type==='e'),sp=sum(L,'e'),pv=sum(mt(shift(-1)),'e'),by={};E.forEach(x=>by[x.cat]=(by[x.cat]||0)+x.amt);
  const rows=Object.entries(by).sort((a,b)=>b[1]-a[1]),cs=[...new Set([...rows.map(r=>r[0]),...Object.keys(bm()).filter(k=>k!=='_t')])];
  const R=cs.map(c=>[c,by[c]||0]).sort((a,b)=>b[1]-a[1]);
  return`<div class="row"><h1 class="sp">Insights</h1><button class="s" onclick="hm=shift(-1);render()" aria-label="Previous month">‹</button><button class="s" onclick="hm=shift(1);render()" aria-label="Next month">›</button></div><div class="mu">${mname(hm)}</div>
  <div class="card" style="margin-top:10px"><div class="mu">vs last month</div><b>${fm(sp)}</b> <span class="mu">this month · ${fm(pv)} last month</span><div class="${pv&&sp>pv?'out':'in'}">${pv?(sp>pv?'▲ ':'▼ ')+Math.abs(Math.round((sp-pv)/pv*100))+'% '+(sp>pv?'more':'less'):'No data for last month'}</div></div>
+ ${(()=>{const g=[['c','Cash'],['o','Online'],['','Not tagged']].map(([k,n])=>{const A=L.filter(x=>(x.pay||'')===k),e=sum(A,'e'),i=sum(A,'i');return{k,n,e,i,c:A.length}}).filter(r=>r.c);
+ if(!g.some(r=>r.k))return'';return`<div class="card"><div class="mu">Cash and online, ${mname(hm)}</div>${g.map(r=>`<div style="padding:8px 0;border-top:1px solid var(--ln)"><div class="row"><b class="sp">${r.n}</b><b class="${r.i-r.e<0?'out':'in'}">${r.i-r.e<0?'-':'+'}${fm(Math.abs(r.i-r.e))}</b></div><div class="mu">Spent ${fm(r.e)} · Received ${fm(r.i)}</div></div>`).join('')}</div>`})()}
  ${(()=>{const ms=[];let k=hm;for(let i=0;i<6;i++){ms.unshift(k);k=pm(k)}const vs=ms.map(m=>sum(mt(m),'e')),mx=Math.max(...vs,1),sh=v=>v>=1000?(v/1000).toFixed(1).replace('.0','')+'k':String(Math.round(v));
  return`<div class="card"><div class="mu">Spending, last 6 months</div><div style="display:flex;gap:8px;align-items:flex-end;height:120px;margin-top:10px">${ms.map((m,i)=>`<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;cursor:pointer" onclick="hm='${m}';render()"><span style="font-size:11px;color:var(--mu);margin-bottom:3px">${vs[i]?sh(vs[i]):''}</span><div style="width:100%;border-radius:4px 4px 0 0;background:var(--ac);opacity:${m===hm?1:.4};height:${Math.max(vs[i]/mx*84,2)}px"></div></div>`).join('')}</div>
  <div style="display:flex;gap:8px;margin-top:6px">${ms.map(m=>`<span class="mu" style="flex:1;text-align:center;font-size:11px;${m===hm?'color:var(--tx);font-weight:700':''}">${P(m+'-01').toLocaleDateString(undefined,{month:'short'})}</span>`).join('')}</div></div>`})()}
@@ -123,7 +153,7 @@ function vRec(){return`<h1>Recurring</h1><div class="mu" style="margin:4px 0 10p
 function vSet(){return`<h1>Settings</h1><div class="card"><label>Currency symbol</label><input value="${esc(S.set.cur)}" maxlength="4" onchange="S.set.cur=this.value.trim()||'$';save()"></div>
  <div class="card"><b>Categories</b><div style="margin:8px 0">${S.cats.map((c,i)=>`<div class="row" style="padding:4px 0"><span class="dot" style="background:${c.c}"></span><span class="sp">${esc(c.n)}</span><button class="s" onclick="catRen(${i})">Rename</button><button class="s d" onclick="catDel(${i})">Remove</button></div>`).join('')}</div>
  <div class="row"><input id="nc" placeholder="New category"><button onclick="catAdd()">Add</button></div></div>
- <div class="card"><b>Your data</b><div class="mu" style="margin:6px 0 10px">Stored in this browser only. Clearing cookies and site data deletes it, so download a backup file now and then. Last backup: <b>${bkTxt()}</b></div><div class="row" style="flex-wrap:wrap"><button class="p" onclick="dlBackup()">Download backup file</button><button onclick="S.set.bk=iso(new Date());save();showText('Backup',JSON.stringify(S))">Copy as text</button><button onclick="showText('CSV for spreadsheets',csv())">Export CSV</button><button onclick="impForm()">Restore</button><button class="d" onclick="rst()">Reset all</button></div></div><div class="mu">Zeyrio Spend v1.16</div>`}
+ <div class="card"><b>Your data</b><div class="mu" style="margin:6px 0 10px">Stored in this browser only. Clearing cookies and site data deletes it, so download a backup file now and then. Last backup: <b>${bkTxt()}</b></div><div class="row" style="flex-wrap:wrap"><button class="p" onclick="dlBackup()">Download backup file</button><button onclick="S.set.bk=iso(new Date());save();showText('Backup',JSON.stringify(S))">Copy as text</button><button onclick="showText('CSV for spreadsheets',csv())">Export CSV</button><button onclick="impForm()">Restore</button><button class="d" onclick="rst()">Reset all</button></div></div><div class="mu">Zeyrio Spend v1.18</div>`}
 let lt='l',lk='l';
 const r2=n=>Math.round(n*100)/100,paid=l=>r2(l.pay.reduce((a,p)=>a+p.amt,0)),bal=l=>r2(l.amt-paid(l)),isB=l=>l.k==='b';
 const owed=k=>r2(S.loans.filter(l=>(k==='b')===isB(l)&&bal(l)>0).reduce((a,l)=>a+bal(l),0));
@@ -143,23 +173,23 @@ function vLend(){const bw=lt==='b',L=S.loans.filter(l=>isB(l)===bw),A=L.filter(l
  <button class="p" onclick="loanForm('','${lt}')" style="width:100%;margin:8px 0">${bw?'Add borrowed money':'Add loan'}</button>
  ${A.length?`<h2>Pending</h2>${srt(A).map(loanCard).join('')}`:''}
  ${D.length?`<h2>Settled</h2>${srt(D).map(loanCard).join('')}`:''}`}
-function loanForm(id,k){const l=S.loans.find(x=>x.id===id)||{who:'',amt:'',date:iso(new Date()),note:''};lk=id?(isB(l)?'b':'l'):(k||'l');const bw=lk==='b',names=[...new Set(S.loans.filter(x=>isB(x)===bw).map(x=>x.who.trim()))];
+function loanForm(id,k){const l=S.loans.find(x=>x.id===id)||{who:'',amt:'',date:iso(new Date()),note:''};lk=id?(isB(l)?'b':'l'):(k||'l');py=id?(l.m||''):(S.set.pay||'o');const bw=lk==='b',names=[...new Set(S.loans.filter(x=>isB(x)===bw).map(x=>x.who.trim()))];
  sheet(`<h2 style="margin-top:0">${id?(bw?'Edit borrowed money':'Edit loan'):(bw?'Borrowed money':'New loan')}</h2><label>${bw?'Borrowed from':'Lent to'}</label><input id="l_w" list="l_names" value="${esc(l.who)}" placeholder="Name" autocomplete="off"><datalist id="l_names">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
- <label>Amount</label><input id="l_a" type="number" inputmode="decimal" step="0.01" min="0" value="${l.amt}" placeholder="0.00"><label>Date</label><input id="l_d" type="date" value="${l.date}"><label>Note</label><input id="l_n" value="${esc(l.note)}" placeholder="Optional, e.g. cash or online">
+ <label>Amount</label><input id="l_a" type="number" inputmode="decimal" step="0.01" min="0" value="${l.amt}" placeholder="0.00"><label>Date</label><input id="l_d" type="date" value="${l.date}">${payBox(lk==='b'?'Received as':'Given as')}<label>Note</label><input id="l_n" value="${esc(l.note)}" placeholder="Optional, e.g. cash or online">
  <div class="row" style="margin-top:14px"><button onclick="closeS()">Cancel</button>${id?`<button class="d" onclick="delLoan('${id}')">Delete</button>`:''}<div class="sp"></div><button class="p" onclick="saveLoan('${id||''}')">Save</button></div>`);setTimeout(()=>{const e=$('#l_w');!id&&e&&e.focus()},50)}
 function saveLoan(id){const w=$('#l_w').value.trim(),a=r2(parseFloat($('#l_a').value)),d=$('#l_d').value,n=$('#l_n').value.trim();
  if(!w)return toast('Enter a name');if(!(a>0))return toast('Enter an amount above 0');if(!d)return toast('Pick a date');
- if(id){const l=S.loans.find(x=>x.id===id);if(a<paid(l))return toast('Amount is less than already repaid ('+fm(paid(l))+')');Object.assign(l,{who:w,amt:a,date:d,note:n})}else{S.loans.push({id:uid(),k:lk,who:w,amt:a,date:d,note:n,pay:[]});lt=lk}
+ if(id){const l=S.loans.find(x=>x.id===id);if(a<paid(l))return toast('Amount is less than already repaid ('+fm(paid(l))+')');Object.assign(l,{who:w,amt:a,date:d,note:n,m:py})}else{S.loans.push({id:uid(),k:lk,who:w,amt:a,date:d,note:n,m:py,ts:Date.now(),pay:[]});lt=lk}if(py)S.set.pay=py;
  save();closeS();render();toast('Saved')}
 function delLoan(id){ask('Delete this entry and its repayments?',()=>{snap();S.loans=S.loans.filter(x=>x.id!==id);save();closeS();render();toast('Deleted',1)})}
-function payForm(id){const l=S.loans.find(x=>x.id===id),b=bal(l),bw=isB(l);
+function payForm(id){const l=S.loans.find(x=>x.id===id),b=bal(l),bw=isB(l);py=S.set.pay||'o';
  sheet(`<h2 style="margin-top:0">${esc(l.who)}</h2><div class="mu">${bw?'Borrowed':'Lent'} ${fm(l.amt)} · balance ${fm(b)}</div>
- ${b>0?`<label>${bw?'Amount you repaid':'Repayment amount'}</label><input id="p_a" type="number" inputmode="decimal" step="0.01" min="0" value="${b}"><label>Date</label><input id="p_d" type="date" value="${iso(new Date())}">`:'<div style="margin-top:10px">Fully repaid.</div>'}
+ ${b>0?`<label>${bw?'Amount you repaid':'Repayment amount'}</label><input id="p_a" type="number" inputmode="decimal" step="0.01" min="0" value="${b}"><label>Date</label><input id="p_d" type="date" value="${iso(new Date())}">${payBox(bw?'Paid from':'Received in')}`:'<div style="margin-top:10px">Fully repaid.</div>'}
  ${l.pay.length?`<label>Repayments so far</label><div>${l.pay.slice().sort((x,y)=>y.date.localeCompare(x.date)).map(p=>`<div class="row" style="padding:5px 0"><span class="sp">${sd(p.date)} · <b>${fm(p.amt)}</b></span><button class="s d" onclick="delPay('${id}','${p.id}')">Remove</button></div>`).join('')}</div>`:''}
  <div class="row" style="margin-top:14px"><button onclick="closeS()">Close</button><div class="sp"></div>${b>0?`<button class="p" onclick="savePay('${id}')">Save</button>`:''}</div>`)}
 function savePay(id){const l=S.loans.find(x=>x.id===id),a=r2(parseFloat($('#p_a').value)),d=$('#p_d').value;
  if(!(a>0))return toast('Enter an amount above 0');if(!d)return toast('Pick a date');if(a>bal(l))return toast('More than the balance of '+fm(bal(l)));
- l.pay.push({id:uid(),amt:a,date:d});save();closeS();render();toast(bal(l)<=0?'Fully repaid':'Repayment saved')}
+ l.pay.push({id:uid(),amt:a,date:d,m:py,ts:Date.now()});if(py)S.set.pay=py;save();closeS();render();toast(bal(l)<=0?'Fully repaid':'Repayment saved')}
 function delPay(id,pid){const l=S.loans.find(x=>x.id===id);snap();l.pay=l.pay.filter(p=>p.id!==pid);save();payForm(id);render();toast('Repayment removed',1)}
 const cm=()=>iso(new Date()).slice(0,7);
 const savedAll=g=>r2(g.dep.reduce((a,d)=>a+d.amt,0)),savedIn=(g,m)=>r2(g.dep.filter(d=>d.date.startsWith(m)).reduce((a,d)=>a+d.amt,0));
@@ -196,13 +226,13 @@ function tgtForm(id){const g=S.sav.find(x=>x.id===id),ml=mLeft(g),rm=r2(g.cost-s
  <div class="mu" style="margin-top:6px">${g.date&&ml>=1&&rm>0?'Suggested: about '+fm(Math.ceil(rm/ml))+' per month to finish on time. ':''}Later months use this amount until you set a different one.</div>
  <div class="row" style="margin-top:14px"><button onclick="closeS()">Cancel</button><div class="sp"></div><button class="p" onclick="saveTgt('${id}')">Save</button></div>`)}
 function saveTgt(id){const v=Math.max(0,r2(parseFloat($('#t_a').value)||0));(S.stg[hm]=S.stg[hm]||{})[id]=v;save();closeS();render()}
-function depForm(id,mode){const g=S.sav.find(x=>x.id===id),w=mode==='w';
- sheet(`<h2 style="margin-top:0">${w?'Withdraw':'Add money'} · ${esc(g.name)}</h2><div class="mu">Saved ${fm(savedAll(g))} of ${fm(g.cost)}</div><label>Amount</label><input id="d_a" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00"><label>Date</label><input id="d_d" type="date" value="${iso(new Date())}"><label>Note</label><input id="d_n" placeholder="Optional">
+function depForm(id,mode){const g=S.sav.find(x=>x.id===id),w=mode==='w';py=S.set.pay||'o';
+ sheet(`<h2 style="margin-top:0">${w?'Withdraw':'Add money'} · ${esc(g.name)}</h2><div class="mu">Saved ${fm(savedAll(g))} of ${fm(g.cost)}</div><label>Amount</label><input id="d_a" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00"><label>Date</label><input id="d_d" type="date" value="${iso(new Date())}">${payBox(w?'Returned to':'Paid from')}<label>Note</label><input id="d_n" placeholder="Optional">
  ${g.dep.length?`<label>History</label><div>${g.dep.slice().sort((x,y)=>y.date.localeCompare(x.date)).map(d=>`<div class="row" style="padding:5px 0"><span class="sp">${sd(d.date)} · <b>${d.amt<0?'-':'+'}${fm(Math.abs(d.amt))}</b>${d.note?' · '+esc(d.note):''}</span><button class="s d" onclick="delDep('${id}','${d.id}')">Remove</button></div>`).join('')}</div>`:''}
  <div class="row" style="margin-top:14px"><button onclick="closeS()">Close</button><div class="sp"></div><button class="p" onclick="saveDep('${id}','${mode}')">Save</button></div>`);setTimeout(()=>{const e=$('#d_a');e&&e.focus()},50)}
 function saveDep(id,mode){const g=S.sav.find(x=>x.id===id),a=r2(parseFloat($('#d_a').value)),d=$('#d_d').value,n=$('#d_n').value.trim(),w=mode==='w';
  if(!(a>0))return toast('Enter an amount above 0');if(!d)return toast('Pick a date');if(w&&a>savedAll(g))return toast('You only have '+fm(savedAll(g))+' saved here');
- const go=()=>{g.dep.push({id:uid(),amt:w?-a:a,date:d,note:n});save();closeS();render();toast(w?'Withdrawn':'Saved')},av=avail(d.slice(0,7));
+ const go=()=>{g.dep.push({id:uid(),amt:w?-a:a,date:d,note:n,m:py,ts:Date.now()});if(py)S.set.pay=py;save();closeS();render();toast(w?'Withdrawn':'Saved')},av=avail(d.slice(0,7));
  if(!w&&av!==null&&a>av)ask('This is more than the '+fm(av)+' you have left that month. Save it anyway?',go,'Save anyway');else go()}
 function delDep(id,did){const g=S.sav.find(x=>x.id===id);snap();g.dep=g.dep.filter(d=>d.id!==did);save();depForm(id,'d');render();toast('Entry removed',1)}
 const bkDays=()=>S.set.bk?Math.floor((P(iso(new Date()))-P(S.set.bk))/864e5):null;
@@ -216,7 +246,7 @@ function doRen(i){const o=S.cats[i].n,v=$('#rn').value.trim();if(!v)return toast
  snap();S.cats[i].n=v;S.tx.forEach(x=>{if(x.cat===o)x.cat=v});S.rec.forEach(x=>{if(x.cat===o)x.cat=v});Object.values(S.bud).forEach(b=>{if(b[o]!==undefined){b[v]=b[o];delete b[o]}});if(fc===o)fc=v;
  save();closeS();render();toast('Renamed',1)}
 function catDel(i){if(S.cats.length<2)return toast('Keep at least one category');ask('Remove "'+S.cats[i].n+'"? Past entries keep their label.',()=>{snap();S.cats.splice(i,1);save();render();toast('Category removed',1)},'Remove')}
-function csv(){const q=v=>'"'+String(v).replace(/"/g,'""')+'"';return['date,type,category,amount,note',...S.tx.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(x=>[x.date,x.type==='i'?'income':'expense',q(x.cat),x.amt,q(x.note)].join(','))].join('\n')}
+function csv(){const q=v=>'"'+String(v).replace(/"/g,'""')+'"';return['date,type,category,amount,note,payment',...S.tx.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(x=>[x.date,x.type==='i'?'income':'expense',q(x.cat),x.amt,q(x.note),x.pay?PAYN[x.pay]:''].join(','))].join('\n')}
 function showText(t,v){sheet(`<h2 style="margin-top:0">${t}</h2><div class="mu">Tap the box, select all, and copy.</div><textarea id="tt" rows="8" readonly style="margin-top:8px">${esc(v)}</textarea><div class="row" style="margin-top:12px"><button class="p" onclick="$('#tt').select();document.execCommand('copy');toast('Copied')">Copy</button><div class="sp"></div><button onclick="closeS()">Close</button></div>`)}
 function impForm(){sheet(`<h2 style="margin-top:0">Restore backup</h2><div class="mu">Choose a backup file you downloaded, or paste the text you copied.</div><input type="file" accept=".json,application/json" onchange="impFile(this)" style="margin-top:8px"><textarea id="ti" rows="8" style="margin-top:8px"></textarea><div class="row" style="margin-top:12px"><button onclick="closeS()">Cancel</button><div class="sp"></div><button class="p" onclick="doImp()">Restore</button></div>`)}
 function doImp(){try{const j=JSON.parse($('#ti').value);if(j.v!==1||!Array.isArray(j.tx)||!Array.isArray(j.cats)||!j.bud||!j.set)throw 0;
