@@ -198,7 +198,9 @@ function tgt(g,m){let k=m;for(let i=0;i<48;i++){const o=S.stg[k];if(o&&o[g.id]!=
 const tgtSum=m=>r2(S.sav.filter(g=>!g.done).reduce((a,g)=>a+tgt(g,m),0));
 const avail=m=>{const B=(S.bud[m]||{})._t||0;if(!B)return null;return r2(B+carry(m)-(m===cm()?owed('l')-owed('b'):0)+sum(mt(m),'i')-sum(mt(m),'e')-monthSaved(m))};
 function mLeft(g){if(!g.date)return 0;const[a,b]=cm().split('-').map(Number),[c,d]=g.date.slice(0,7).split('-').map(Number);return(c-a)*12+(d-b)+1}
-function savCard(g){const sv=savedAll(g),rm=r2(g.cost-sv),m=savedIn(g,hm),t=tgt(g,hm),ml=mLeft(g);
+const genPot=()=>{let g=S.sav.find(x=>x.gen);if(!g){g={id:'gen',name:'General savings',cost:0,date:'',done:false,gen:true,dep:[]};S.sav.push(g)}return g};
+function addSaving(){const g=genPot();depForm(g.id,'d')}
+function savCard(g){if(g.gen)return genCard(g);const sv=savedAll(g),rm=r2(g.cost-sv),m=savedIn(g,hm),t=tgt(g,hm),ml=mLeft(g);
  let hint='';if(rm<=0)hint='Goal reached';else if(g.date)hint=ml>=1?`Target ${P(g.date).toLocaleDateString(undefined,{month:'short',year:'numeric'})} · save about ${fm(Math.ceil(rm/ml))} per month`:'Target date has passed';
  return`<div class="card"><div class="row"><div class="sp"><b>${esc(g.name)}</b><div class="mu">Cost ${fm(g.cost)}</div></div><button class="s" onclick="goalForm('${g.id}')">Edit</button></div>
  <div class="bar"><i style="width:${Math.min(100,Math.max(0,sv/g.cost*100))}%;background:var(--ok)"></i></div>
@@ -206,12 +208,18 @@ function savCard(g){const sv=savedAll(g),rm=r2(g.cost-sv),m=savedIn(g,hm),t=tgt(
  ${hint?`<div class="mu" style="margin-top:4px">${hint}</div>`:''}
  <div class="row" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--ln)"><span class="mu sp">${mname(hm)}: <b style="color:var(--tx)">${fm(m)}</b> of ${t?fm(t):'no target'}</span><button class="s" onclick="tgtForm('${g.id}')">Set target</button></div>
  <div class="row" style="margin-top:10px"><button class="s p" onclick="depForm('${g.id}','d')">Add money</button><button class="s" onclick="depForm('${g.id}','w')">Withdraw</button><div class="sp"></div><button class="s" onclick="boughtGoal('${g.id}')">Mark bought</button></div></div>`}
-function vSav(){const A=S.sav.filter(g=>!g.done),D=S.sav.filter(g=>g.done),ms=monthSaved(hm),T=tgtSum(hm),tot=r2(S.sav.reduce((a,g)=>a+savedAll(g),0));
+function genCard(g){const sv=savedAll(g),m=savedIn(g,hm),t=tgt(g,hm);
+ return`<div class="card"><div class="row"><div class="sp"><b>General savings</b><div class="mu">Money saved without a goal</div></div></div>
+ <div class="row" style="margin-top:8px"><span>Saved <b>${fm(sv)}</b></span></div>
+ <div class="row" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--ln)"><span class="mu sp">${mname(hm)}: <b style="color:var(--tx)">${fm(m)}</b> of ${t?fm(t):'no target'}</span><button class="s" onclick="tgtForm('${g.id}')">Set target</button></div>
+ <div class="row" style="margin-top:10px"><button class="s p" onclick="depForm('${g.id}','d')">Add money</button><button class="s" onclick="depForm('${g.id}','w')">Withdraw</button></div></div>`}
+function vSav(){const A=S.sav.filter(g=>!g.done&&(!g.gen||g.dep.length)),D=S.sav.filter(g=>g.done),ms=monthSaved(hm),T=tgtSum(hm),tot=r2(S.sav.reduce((a,g)=>a+savedAll(g),0));
  return`<div class="row"><h1 class="sp">Savings</h1><button class="s" onclick="hm=shift(-1);render()" aria-label="Previous month">‹</button><button class="s" onclick="hm=cm();render()">Now</button><button class="s" onclick="hm=shift(1);render()" aria-label="Next month">›</button></div><div class="mu">${mname(hm)}</div>
  <div class="card" style="margin-top:10px"><div class="mu">Saved in ${mname(hm)}</div><div class="big" style="color:var(--ac)">${fm(ms)}</div>${T?`<div class="bar"><i style="width:${Math.min(100,Math.max(0,ms/T*100))}%"></i></div><div class="mu">of ${fm(T)} target</div>`:'<div class="mu">No target set for this month</div>'}
  <div class="row mu" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--ln)"><span>Saved so far, all goals</span><span class="sp"></span><b style="color:var(--tx)">${fm(tot)}</b></div></div>
  <button class="p" onclick="goalForm()" style="width:100%;margin:6px 0">Add savings goal</button>
- ${A.length?A.map(savCard).join(''):'<div class="card mu" style="text-align:center;padding:26px">No savings goals yet. Add one, like a phone or a trip.</div>'}
+ <button onclick="addSaving()" style="width:100%;margin:0 0 6px">Add saving (no goal)</button>
+ ${A.length?A.map(savCard).join(''):'<div class="card mu" style="text-align:center;padding:26px">No savings yet. Add a goal like a phone or a trip, or just add a saving.</div>'}
  ${D.length?`<h2>Bought</h2>${D.map(g=>`<div class="card" style="opacity:.7"><div class="row"><div class="sp"><b>${esc(g.name)}</b><div class="mu">Cost ${fm(g.cost)} · saved ${fm(savedAll(g))}</div></div><button class="s" onclick="reopenGoal('${g.id}')">Reopen</button></div></div>`).join('')}`:''}`}
 function goalForm(id){const g=S.sav.find(x=>x.id===id)||{name:'',cost:'',date:''};
  sheet(`<h2 style="margin-top:0">${id?'Edit goal':'New savings goal'}</h2><label>What are you saving for</label><input id="g_n" value="${esc(g.name)}" placeholder="Phone, Trip, Emergency fund"><label>Cost</label><input id="g_c" type="number" inputmode="decimal" min="0" value="${g.cost}" placeholder="0.00"><label>Target date (optional)</label><input id="g_d" type="date" value="${g.date||''}">
@@ -227,7 +235,7 @@ function tgtForm(id){const g=S.sav.find(x=>x.id===id),ml=mLeft(g),rm=r2(g.cost-s
  <div class="row" style="margin-top:14px"><button onclick="closeS()">Cancel</button><div class="sp"></div><button class="p" onclick="saveTgt('${id}')">Save</button></div>`)}
 function saveTgt(id){const v=Math.max(0,r2(parseFloat($('#t_a').value)||0));(S.stg[hm]=S.stg[hm]||{})[id]=v;save();closeS();render()}
 function depForm(id,mode){const g=S.sav.find(x=>x.id===id),w=mode==='w';py=S.set.pay||'o';
- sheet(`<h2 style="margin-top:0">${w?'Withdraw':'Add money'} · ${esc(g.name)}</h2><div class="mu">Saved ${fm(savedAll(g))} of ${fm(g.cost)}</div><label>Amount</label><input id="d_a" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00"><label>Date</label><input id="d_d" type="date" value="${iso(new Date())}">${payBox(w?'Returned to':'Paid from')}<label>Note</label><input id="d_n" placeholder="Optional">
+ sheet(`<h2 style="margin-top:0">${w?'Withdraw':'Add money'} · ${esc(g.name)}</h2><div class="mu">${g.gen?'Saved '+fm(savedAll(g))+' so far':'Saved '+fm(savedAll(g))+' of '+fm(g.cost)}</div><label>Amount</label><input id="d_a" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00"><label>Date</label><input id="d_d" type="date" value="${iso(new Date())}">${payBox(w?'Returned to':'Paid from')}<label>Note</label><input id="d_n" placeholder="Optional">
  ${g.dep.length?`<label>History</label><div>${g.dep.slice().sort((x,y)=>y.date.localeCompare(x.date)).map(d=>`<div class="row" style="padding:5px 0"><span class="sp">${sd(d.date)} · <b>${d.amt<0?'-':'+'}${fm(Math.abs(d.amt))}</b>${d.note?' · '+esc(d.note):''}</span><button class="s d" onclick="delDep('${id}','${d.id}')">Remove</button></div>`).join('')}</div>`:''}
  <div class="row" style="margin-top:14px"><button onclick="closeS()">Close</button><div class="sp"></div><button class="p" onclick="saveDep('${id}','${mode}')">Save</button></div>`);setTimeout(()=>{const e=$('#d_a');e&&e.focus()},50)}
 function saveDep(id,mode){const g=S.sav.find(x=>x.id===id),a=r2(parseFloat($('#d_a').value)),d=$('#d_d').value,n=$('#d_n').value.trim(),w=mode==='w';
